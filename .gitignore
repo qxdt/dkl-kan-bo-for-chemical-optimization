@@ -3,6 +3,8 @@ __pycache__/
 .ipynb_checkpoints/
 .venv/
 venv/
+
+# Generated optimization and Aspen outputs
 *.csv
 *.png
 *.jpg
@@ -12,3 +14,9 @@ venv/
 *_all_runs_flattened_*.xlsx
 results/
 outputs/
+
+# Local editor and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
