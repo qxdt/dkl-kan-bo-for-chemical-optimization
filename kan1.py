@@ -3,42 +3,42 @@ import torch.nn.functional as F
 import math
 
 
-class KANLinear(torch.nn.Module):  #这里是用B样条基函数来实现优化
+class KANLinear(torch.nn.Module):
     def __init__(
         self,
         in_features,
         out_features,
-        grid_size=5, #网格的大小，划分多少个区间，定义B样条的节点数
-        spline_order=3,  #样条阶数
+        grid_size=5,
+        spline_order=3,
         scale_noise=0.1,
         scale_base=1.0,
         scale_spline=1.0,
         enable_standalone_scale_spline=True,
-        base_activation=torch.nn.SiLU,  #基础的激活函数
-        grid_eps=0.02,  #计算样条时避免数值问题的小偏移量
-        grid_range=[-1, 1],  #应该是网格的范围吧
+        base_activation=torch.nn.SiLU,
+        grid_eps=0.02,
+        grid_range=[-1, 1],
     ):
         super(KANLinear, self).__init__()
         self.in_features = in_features
         self.out_features = out_features
         self.grid_size = grid_size
         self.spline_order = spline_order
-        # 这里是在构造B样条网格
-        h = (grid_range[1] - grid_range[0]) / grid_size  #计算网格数
+
+        h = (grid_range[1] - grid_range[0]) / grid_size
         grid = (
             (
                 torch.arange(-spline_order, grid_size + spline_order + 1) * h
                 + grid_range[0]
-            )#B样条额外的边界点，是左右各加了spline_order个
+            )
             .expand(in_features, -1)
             .contiguous()
         )
-        self.register_buffer("grid", grid) #grid不是训练参数，是一个固定的张量
+        self.register_buffer("grid", grid)
 
-        self.base_weight = torch.nn.Parameter(torch.Tensor(out_features, in_features))  #普通线性层的权重
+        self.base_weight = torch.nn.Parameter(torch.Tensor(out_features, in_features))
         self.spline_weight = torch.nn.Parameter(
             torch.Tensor(out_features, in_features, grid_size + spline_order)
-        ) #匹配一个样条系数的矩阵，这是所有的参数
+        )
         if enable_standalone_scale_spline:
             self.spline_scaler = torch.nn.Parameter(
                 torch.Tensor(out_features, in_features)
@@ -53,14 +53,14 @@ class KANLinear(torch.nn.Module):  #这里是用B样条基函数来实现优化
 
         self.reset_parameters()
 
-    def reset_parameters(self):  #参数初始化
-        torch.nn.init.kaiming_uniform_(self.base_weight, a=math.sqrt(5) * self.scale_base)  #初始化base_weight
+    def reset_parameters(self):
+        torch.nn.init.kaiming_uniform_(self.base_weight, a=math.sqrt(5) * self.scale_base)
         with torch.no_grad():
             noise = (
                 (
                     torch.rand(self.grid_size + 1, self.in_features, self.out_features)
                     - 1 / 2
-                ) #随机张量，形状（grid_size+1,in_features,out_features)，数值分布在 -0.5--0.5，这是一个噪声
+                )
                 * self.scale_noise
                 / self.grid_size
             )
@@ -74,8 +74,8 @@ class KANLinear(torch.nn.Module):  #这里是用B样条基函数来实现优化
             if self.enable_standalone_scale_spline:
                 # torch.nn.init.constant_(self.spline_scaler, self.scale_spline)
                 torch.nn.init.kaiming_uniform_(self.spline_scaler, a=math.sqrt(5) * self.scale_spline)
-                #如果其用了spline_scaler，则每个特征都有单独的缩放参数
-#整个初始化参数做的事情就是：1.基础权重初始化；2.样条初始化，但是是先初始化一堆噪声，这些噪声来源于一个样条点上面取值，在基于噪声生成一组平滑的曲线在放缩
+
+
 
 
     def b_splines(self, x: torch.Tensor):
@@ -89,14 +89,14 @@ class KANLinear(torch.nn.Module):  #这里是用B样条基函数来实现优化
             torch.Tensor: B-spline bases tensor of shape (batch_size, in_features, grid_size + spline_order).
         """
         assert x.dim() == 2 and x.size(1) == self.in_features
-        #输入检查，确保x是二维，每个特征维度对应一条独立的样条曲线
+
 
         grid: torch.Tensor = (
             self.grid
-        )  # (in_features, grid_size + 2 * spline_order + 1) 这地方是节点的数量吗？
+        )
         x = x.unsqueeze(-1)
         bases = ((x >= grid[:, :-1]) & (x < grid[:, 1:])).to(x.dtype)
-        for k in range(1, self.spline_order + 1): #这是在进行一个升阶的过程，从0阶升到3阶
+        for k in range(1, self.spline_order + 1):
             bases = (
                 (x - grid[:, : -(k + 1)])
                 / (grid[:, k:-1] - grid[:, : -(k + 1)])
@@ -112,9 +112,9 @@ class KANLinear(torch.nn.Module):  #这里是用B样条基函数来实现优化
             self.in_features,
             self.grid_size + self.spline_order,
         )
-        return bases.contiguous()  #最后返回的是基函数
+        return bases.contiguous()
 
-    def curve2coeff(self, x: torch.Tensor, y: torch.Tensor): #把一组输入-输出样本直接拟合成可以学习的样条系数
+    def curve2coeff(self, x: torch.Tensor, y: torch.Tensor):
         """
         Compute the coefficients of the curve that interpolates the given points.
 
@@ -127,15 +127,15 @@ class KANLinear(torch.nn.Module):  #这里是用B样条基函数来实现优化
         """
         assert x.dim() == 2 and x.size(1) == self.in_features
         assert y.size() == (x.size(0), self.in_features, self.out_features)
-        #每个维度对应一条独立的样条曲线，所以会逐个维度拟合
+
 
         A = self.b_splines(x).transpose(
             0, 1
-        )  # (in_features, batch_size, grid_size + spline_order) B基本样条的激活量
-        B = y.transpose(0, 1)  # (in_features, batch_size, out_features) 第i个维度的、想要输出的目标值
+        )
+        B = y.transpose(0, 1)
         solution = torch.linalg.lstsq(
             A, B
-        ).solution  # (in_features, grid_size + spline_order, out_features) 最小二乘法求值，得到每一个基样条曲线的值
+        ).solution
         result = solution.permute(
             2, 0, 1
         )  # (out_features, in_features, grid_size + spline_order)
@@ -148,7 +148,7 @@ class KANLinear(torch.nn.Module):  #这里是用B样条基函数来实现优化
         return result.contiguous()
 
     @property
-    def scaled_spline_weight(self):  #这个是对每条样条曲线的一个增益，让网络可以整体的放大缩小某个样条曲线的贡献，不必要整个调整
+    def scaled_spline_weight(self):
         return self.spline_weight * (
             self.spline_scaler.unsqueeze(-1)
             if self.enable_standalone_scale_spline
@@ -159,24 +159,24 @@ class KANLinear(torch.nn.Module):  #这里是用B样条基函数来实现优化
         assert x.size(-1) == self.in_features
         original_shape = x.shape
         x = x.reshape(-1, self.in_features)
-        #先变成2D维度
 
-        base_output = F.linear(self.base_activation(x), self.base_weight) #基础线性项
+
+        base_output = F.linear(self.base_activation(x), self.base_weight)
         spline_output = F.linear(
             self.b_splines(x).view(x.size(0), -1),
             self.scaled_spline_weight.view(self.out_features, -1),
-        ) #从输入，压缩，最后组成为最终数值
-        #b_splines(x) → (batch, in_features, n_bases) (128, 10, 8) 表示 128 个样本，10 个输入维度，每个维度 8 个基函数。
-        #.view(batch, -1) → 压成 (batch, in_features * n_bases)
+        )
+
+
         #scaled_spline_weight → (out_features, in_features * n_bases)
-        #F.linear → 对每个输出维度，把基函数值线性组合成最终数值。
+
 
         output = base_output + spline_output
         output = output.reshape(*original_shape[:-1], self.out_features)
         return output
 
     @torch.no_grad()
-    def update_grid(self, x: torch.Tensor, margin=0.01): #把样条差值节点放到更密集的地方，提高拟合精度
+    def update_grid(self, x: torch.Tensor, margin=0.01):
         assert x.dim() == 2 and x.size(1) == self.in_features
         batch = x.size(0)
 
@@ -225,7 +225,7 @@ class KANLinear(torch.nn.Module):  #这里是用B样条基函数来实现优化
         self.spline_weight.data.copy_(self.curve2coeff(x, unreduced_spline_output))
 
     def regularization_loss(self, regularize_activation=1.0, regularize_entropy=1.0):
-        #“对样条权重做 L1 + 熵惩罚” → 防止过拟合 + 鼓励稀疏
+
         """
         Compute the regularization loss.
 
@@ -288,11 +288,10 @@ class KAN(torch.nn.Module):
                 layer.update_grid(x)
             x = layer(x)
         return x
-    #是否更新grid，训练时更新，测试时，不在动网络
+
 
     def regularization_loss(self, regularize_activation=1.0, regularize_entropy=1.0):
         return sum(
             layer.regularization_loss(regularize_activation, regularize_entropy)
             for layer in self.layers
         )
-#总损失

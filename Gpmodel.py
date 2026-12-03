@@ -22,13 +22,13 @@ class ExactGPModel(gpytorch.models.ExactGP):
 
 class BaseGP:
     def __init__(self, x_train, y_train, lr=0.1, seed=47, device=None):
-            
+
         torch.seed()
         np.random.seed(None)
 
         self.device = device if device is not None else torch.device("cpu")
 
-        # 确保 y 是一维
+
         if y_train.dim() > 1 and y_train.shape[-1] == 1:
             y_train = y_train.view(-1)
         self.x_train = x_train.to(self.device).float()
@@ -37,19 +37,19 @@ class BaseGP:
         self.likelihood = gpytorch.likelihoods.GaussianLikelihood().to(self.device)
         self.model = ExactGPModel(self.x_train, self.y_train, self.likelihood).to(self.device)
 
-        # 核函数长度尺度
+
         self.model.covar_module.base_kernel.lengthscale = torch.tensor(
             np.random.uniform(0.1, 5.0), dtype=torch.float32
         )
-        # 核函数输出尺度
+
         self.model.covar_module.outputscale = torch.tensor(
             np.random.uniform(0.5, 2.0), dtype=torch.float32
         )
-        # 均值函数
+
         self.model.mean_module.constant = torch.tensor(
             np.random.uniform(-1.0, 1.0), dtype=torch.float32
         )
-        # 噪声
+
         self.likelihood.noise_covar.noise = torch.tensor(
             np.random.uniform(1e-4, 1e-2), dtype=torch.float32
         )
@@ -70,7 +70,7 @@ class BaseGP:
             self.optimizer.zero_grad()
             x_batch = self.x_train
             # if noise_std > 0:
-            #     x_batch = x_batch + noise_std * torch.randn_like(x_batch) #进入噪声
+
             output = self.model(self.x_train)
             noisy_y = self.y_train + noise_std * torch.randn_like(self.y_train)
             loss = -self.mll(output, noisy_y)

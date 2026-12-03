@@ -50,6 +50,20 @@ version exposes a different COM version.
    node paths before executing cells.
 5. Run the Notebook cell by cell.
 
+### Candidate refresh mode
+
+Each case Notebook exposes the following configuration in its multi-run BO
+cell:
+
+```python
+REFRESH_CANDIDATES_EACH_ITERATION = False
+```
+
+Keep it `False` to reuse one fixed candidate set for the complete BO run. Set
+it to `True` to generate a new seeded Sobol candidate set before every BO
+iteration. Candidate regeneration can be computationally expensive for the
+large ED and HDA search spaces.
+
 Generated CSV, Excel, image, history, cache, and result files are ignored by
 Git. Source workbooks and Aspen backup models remain tracked.
 

@@ -8,7 +8,7 @@ from kan1 import KAN
 # from kan import *
 
 # ----------------------------
-# KAN + GP 模型
+
 # ----------------------------
 
 class KAN_GP_Model(gpytorch.models.ExactGP):
@@ -18,7 +18,7 @@ class KAN_GP_Model(gpytorch.models.ExactGP):
         self.mean_module = gpytorch.means.ConstantMean()
         self.covar_module = gpytorch.kernels.ScaleKernel(
             gpytorch.kernels.MaternKernel(nu=2.5, ard_num_dims=2)
-        )     
+        )
         self.scale_to_bounds = gpytorch.utils.grid.ScaleToBounds(-1.0, 1.0)
 
 
@@ -30,7 +30,7 @@ class KAN_GP_Model(gpytorch.models.ExactGP):
         return gpytorch.distributions.MultivariateNormal(mean_x, covar_x)
 
 # ----------------------------
-# 总封装
+
 # ----------------------------
 feature_extractor = KAN([3,3,2])
 
@@ -39,7 +39,7 @@ class KANGP:
         torch.manual_seed(seed)
         np.random.seed(seed)
         self.device = device if device is not None else torch.device("cpu")
-        
+
         self.x_train, self.y_train = x_train, y_train
         self.feature_extractor = feature_extractor
 
@@ -91,4 +91,4 @@ class KANGP:
         self.model.to(device)
         self.likelihood.to(device)
         return self
-    
+

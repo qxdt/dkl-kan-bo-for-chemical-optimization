@@ -7,7 +7,7 @@ from sklearn.metrics import mean_squared_error, r2_score
 from tqdm import tqdm
 
 # ----------------------------
-# 特征提取网络
+
 # ----------------------------
 class LargeFeatureExtractor(nn.Sequential):
     def __init__(self, data_dim):
@@ -20,7 +20,7 @@ class LargeFeatureExtractor(nn.Sequential):
         self.add_module("relu3", nn.ReLU())
         self.add_module("linear4", nn.Linear(5, 2))
 # ----------------------------
-# GP 模型
+
 # ----------------------------
 class GPRegressionModel(gpytorch.models.ExactGP):
     def __init__(self, train_x, train_y, likelihood, feature_extractor):
@@ -41,7 +41,7 @@ class GPRegressionModel(gpytorch.models.ExactGP):
 
 
 # ----------------------------
-# NN-GP 总封装
+
 # ----------------------------
 class NNGP:
     def __init__(self, x_train, y_train, lr=0.01, seed=47,device = None):
@@ -53,7 +53,7 @@ class NNGP:
         data_dim = x_train.shape[-1]
 
         self.feature_extractor = LargeFeatureExtractor(data_dim)
-         # 显式随机初始化权重 (Xavier 初始化)
+
         def init_weights(m):
             if isinstance(m, nn.Linear):
                 nn.init.xavier_uniform_(m.weight)
@@ -83,7 +83,7 @@ class NNGP:
             self.optimizer.zero_grad()
             x_batch = self.x_train
             if noise_std > 0:
-                x_batch = x_batch + noise_std * torch.randn_like(x_batch)  # 加噪声
+                x_batch = x_batch + noise_std * torch.randn_like(x_batch)
             output = self.model(self.x_train)
             loss = -self.mll(output, self.y_train)
             loss.backward()
